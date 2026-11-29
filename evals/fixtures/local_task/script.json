@@ -1,0 +1,34 @@
+{
+  "turns": [
+    {
+      "schema": "repro",
+      "data": {
+        "can_reproduce": true,
+        "reason": "increment(1) returns 1",
+        "test_path": "tests/test_increment.py",
+        "test_source": "from counter.counter import increment\n\n\ndef test_increment_adds_one():\n    assert increment(1) == 2\n"
+      }
+    },
+    {
+      "schema": "localize",
+      "data": {
+        "reads": [{"path": "counter/counter.py", "start": 1, "end": 20}],
+        "notes": "increment returns its argument unchanged"
+      }
+    },
+    {
+      "schema": "plan",
+      "data": {
+        "plan": "Return the argument plus one.",
+        "target_files": ["counter/counter.py"]
+      }
+    },
+    {
+      "schema": "edit",
+      "data": {
+        "explanation": "Add one before returning.",
+        "diff": "diff --git a/counter/counter.py b/counter/counter.py\n--- a/counter/counter.py\n+++ b/counter/counter.py\n@@ -1,2 +1,2 @@\n def increment(n: int) -> int:\n-    return n\n+    return n + 1\n"
+      }
+    }
+  ]
+}

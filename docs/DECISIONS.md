@@ -32,6 +32,18 @@ The harness writes `"status": "not run"` when `LLM_API_KEY` or `LLM_PROVIDER` is
 
 `create-next-app@16.4.6` installs ESLint 9 with `eslint-config-next`. npm warns that ESLint 9 is unsupported upstream. The Next config imports `eslint/config`, which is the ESLint 9 flat-config API, so jumping to ESLint 10 would fight the framework template. The web job stays on the template's ESLint until Next publishes a config for the next major.
 
+## The gate reads the proposed diff and the diff git would ship
+
+A model can propose a CI or secret edit that `apply_patch` refuses to write. Judging only the applied diff would then let that run reach approval. The gate checks both texts. A hard block never reaches `open_pr`.
+
+## The local task is a script, not a score
+
+CI has no model key. `python -m patchpilot.cli local-task` replays a fixed structured script, then runs the real sandbox and the real gate. The CLI prints `scripted fixture, not an eval`. Official metrics stay `not run` until `LLM_API_KEY` is set.
+
+## MCP stays behind one module
+
+`MCPAdapter` is imported only in `patchpilot.mcp_adapter`. It wraps an in-process FastMCP server whose tools are the sandbox commands. Nodes never receive a shell.
+
 ## Docker is the sandbox, with an explicit local backend
 
 Production uses one disposable container per run. Machines and CI jobs without a Docker daemon can set `SANDBOX_BACKEND=local`. That path uses the same command allowlist, output cap, timeout, disk cap, and secret scrubbing. It is not a silent fallback: the default remains `docker`.

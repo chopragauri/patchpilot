@@ -49,7 +49,7 @@ filterwarnings = [
 ]
 
 [tool.ruff]
-line-length = 100
+line-length = 110
 target-version = "py312"
 src = ["apps/api/src", "evals", "tests", "sandbox"]
 
@@ -58,11 +58,13 @@ select = ["E", "F", "I", "UP", "B", "W"]
 
 [tool.ruff.lint.per-file-ignores]
 "evals/fixtures/**" = ["ALL"]
+"evals/catalog.py" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
 mypy_path = ["apps/api/src", "."]
 packages = ["patchpilot", "evals", "sandbox"]
+exclude = ["evals/fixtures/"]
 strict = true
 warn_unused_ignores = true
 plugins = []
