@@ -2,12 +2,12 @@
 
 ## Done
 
-- Git repository initialized.
-- Phase 1 scaffold started: settings, schema, migration, health check, CI, Compose.
+- Phase 1: schema, health check, CI, Compose.
+- Phase 2: sandbox command allowlist, resource limits, and Docker argument builder.
 
 ## Next
 
-- Finish phase 1 checks and commit, then build the sandbox runner.
+- MCP tools, the agent graph, the gate, and one local task.
 
 ## Blockers
 

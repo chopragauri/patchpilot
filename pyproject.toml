@@ -62,7 +62,7 @@ select = ["E", "F", "I", "UP", "B", "W"]
 [tool.mypy]
 python_version = "3.12"
 mypy_path = ["apps/api/src", "."]
-packages = ["patchpilot", "evals"]
+packages = ["patchpilot", "evals", "sandbox"]
 strict = true
 warn_unused_ignores = true
 plugins = []
