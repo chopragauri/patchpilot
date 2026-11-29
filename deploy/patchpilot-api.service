@@ -1,0 +1,12 @@
+[Unit]
+Description=PatchPilot API
+After=network.target docker.service
+
+[Service]
+WorkingDirectory=/opt/patchpilot
+EnvironmentFile=/opt/patchpilot/.env
+ExecStart=/usr/local/bin/uv run uvicorn patchpilot.api.main:app --app-dir apps/api/src --host 127.0.0.1 --port 8000
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

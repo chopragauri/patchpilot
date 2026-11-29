@@ -52,6 +52,14 @@ The graph is compiled against `AsyncPostgresSaver` on a pool with `prepare_thres
 
 They are HS256 tokens with `iss=patchpilot-dev`. Production rejects that issuer and does not mount a successful dev-login response: the mint route is 404. Tests use the test environment, which is not production.
 
+## The review UI does not cache live runs
+
+Next.js 16's starter turns on cache components. PatchPilot's run page changes while a person is reading the diff, so the app leaves that cache off. Otherwise an approval could still show the pre-approval screen.
+
+## Baseline B does not get a free pass from the gate
+
+Skipping the reproduce step means there is no new test that failed on the base commit. The gate still rejects that, so baseline B cannot open a pull request. The harness can score the edited workspace against hidden tests anyway, which keeps the comparison honest.
+
 ## Docker is the sandbox, with an explicit local backend
 
 Production uses one disposable container per run. Machines and CI jobs without a Docker daemon can set `SANDBOX_BACKEND=local`. That path uses the same command allowlist, output cap, timeout, disk cap, and secret scrubbing. It is not a silent fallback: the default remains `docker`.
