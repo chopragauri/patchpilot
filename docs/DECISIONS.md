@@ -1,0 +1,37 @@
+# Decisions
+
+## One uv project at the repository root
+
+The API, eval CLI, and tests share one lockfile. Hatch maps `apps/api/src/patchpilot` to the import `patchpilot`, and `evals` stays a top-level module so `uv run python -m evals.run` matches the requested command. A second Python project would drift dependency versions between the agent and the harness.
+
+## Postgres for the product, SQLite only for the health check
+
+Docker Compose runs Postgres 16, and Alembic is the schema source of truth. The health test uses SQLite because it only executes `SELECT 1`. Row level security is tested against Postgres, because SQLite cannot express those policies.
+
+## API role bypasses RLS; a restricted role cannot
+
+Supabase exposes tables to `authenticated`. The migration creates `patchpilot_authenticated`, enables RLS, and grants that role select policies tied to `patchpilot.github_user_id`. The API connects as the table owner and still checks repository access in Python. Forcing RLS onto the owner would make the service connection depend on a session variable that a bug could forget to set.
+
+## `langchain[mcp]` is pinned at 1.5.2
+
+`langchain.mcp` is beta. The lockfile and `pyproject.toml` both pin 1.5.2 so a later release cannot change `MCPAdapter` without an explicit upgrade. The import lives behind one wrapper module.
+
+## Checkpointer connections disable prepared statements
+
+`AsyncPostgresSaver.from_conn_string` hardcodes `prepare_threshold=0`, which still prepares statements. Supavisor in transaction mode rejects those. The app builds its own psycopg pool with `prepare_threshold=None`, `autocommit=True`, and `row_factory=dict_row`, which is the setting the checkpointer README requires for poolers.
+
+## Dev sign-in cannot run in production
+
+A local HS256 token exists only so the UI can be exercised before Supabase is configured. The route that mints it returns 404 when `ENVIRONMENT=production`, and the verifier rejects an issuer of `patchpilot-dev` in production. A test covers both.
+
+## Official eval numbers require a real model
+
+The harness writes `"status": "not run"` when `LLM_API_KEY` or `LLM_PROVIDER` is empty. Scripted model responses are fixtures for the pipeline tests. They are not written into the eval report as resolve rates.
+
+## Web lint follows the current Next.js template
+
+`create-next-app@16.4.6` installs ESLint 9 with `eslint-config-next`. npm warns that ESLint 9 is unsupported upstream. The Next config imports `eslint/config`, which is the ESLint 9 flat-config API, so jumping to ESLint 10 would fight the framework template. The web job stays on the template's ESLint until Next publishes a config for the next major.
+
+## Docker is the sandbox, with an explicit local backend
+
+Production uses one disposable container per run. Machines and CI jobs without a Docker daemon can set `SANDBOX_BACKEND=local`. That path uses the same command allowlist, output cap, timeout, disk cap, and secret scrubbing. It is not a silent fallback: the default remains `docker`.
