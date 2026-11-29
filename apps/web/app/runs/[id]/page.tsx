@@ -7,6 +7,8 @@ import { api, type Run } from "@/lib/api";
 
 type Gate = { passed?: boolean; hard_block?: boolean; reasons?: string[] };
 type EventRow = { type: string; payload: Record<string, unknown> };
+type RunView = Run & { diff: string; events: EventRow[] };
+const FINISHED = new Set(["completed", "failed", "gave_up", "cancelled"]);
 
 export default function RunPage() {
   const params = useParams<{ id: string }>();
@@ -18,20 +20,21 @@ export default function RunPage() {
 
   useEffect(() => {
     let stopped = false;
+    let timer = 0;
     async function poll() {
       try {
-        const current = await api<Run>(`/runs/${params.id}`);
-        if (!stopped) setRun(current);
-        const patch = await api<{ diff: string }>(`/runs/${params.id}/diff`);
-        if (!stopped && patch.diff) setDiff(patch.diff);
-        const log = await api<{ events: EventRow[] }>(`/runs/${params.id}/log`);
-        if (!stopped) setEvents(log.events);
+        const current = await api<RunView>(`/runs/${params.id}/view`);
+        if (stopped) return;
+        setRun(current);
+        setDiff(current.diff);
+        setEvents(current.events);
+        if (FINISHED.has(current.status)) window.clearInterval(timer);
       } catch (err) {
         if (!stopped) setError(err instanceof Error ? err.message : "Could not load the run");
       }
     }
     void poll();
-    const timer = window.setInterval(() => void poll(), 1000);
+    timer = window.setInterval(() => void poll(), 1000);
     return () => {
       stopped = true;
       window.clearInterval(timer);

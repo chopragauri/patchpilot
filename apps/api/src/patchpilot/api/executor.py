@@ -6,12 +6,13 @@ from uuid import uuid4
 
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.types import Command
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from patchpilot.agent import RunContext, RunLimits, build_graph
 from patchpilot.api.store import acquire_lease, append_event, new_id
 from patchpilot.config import Settings
-from patchpilot.db.models import AgentRun, Approval, Issue, Patch, PullRequest, Repository
+from patchpilot.db.models import AgentRun, Approval, Issue, Patch, PullRequest, Repository, RunEvent
 from patchpilot.github.fake import FakeGitHub
 from patchpilot.llm import ScriptedLLM
 from patchpilot.local_run import load_script, materialize_local_task
@@ -90,6 +91,7 @@ async def execute_run(
     except Exception as exc:
         await _fail(sessionmaker, run_id, exc.__class__.__name__)
     finally:
+        session_box.close()
         await tools.aclose()
 
 
@@ -134,7 +136,9 @@ async def _record(sessionmaker: async_sessionmaker[AsyncSession], run_id: str, o
         if state.get("diff"):
             session.add(Patch(id=new_id(), run_id=run_id, diff=str(state["diff"]), base_commit=run.base_commit))
         if state.get("gate"):
-            await append_event(session, run_id, "gate", state["gate"])
+            already = await session.scalar(select(RunEvent.id).where(RunEvent.run_id == run_id, RunEvent.event_type == "gate"))
+            if already is None:
+                await append_event(session, run_id, "gate", state["gate"])
         approval = state.get("approval")
         if isinstance(approval, dict) and approval.get("decision"):
             session.add(

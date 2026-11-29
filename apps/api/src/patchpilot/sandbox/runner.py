@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,6 @@ from typing import Any, cast
 from patchpilot.sandbox.docker import docker_run_args, image_tag
 
 ENTRYPOINT = Path(__file__).resolve().parents[5] / "sandbox" / "entrypoint.py"
-NETWORK_PROFILE = "(version 1)\n(allow default)\n(deny network*)\n"
 SECRET_ENV_MARKERS = ("TOKEN", "SECRET", "PASSWORD", "KEY", "DATABASE", "PRIVATE")
 
 
@@ -43,6 +43,7 @@ class SandboxSession:
         self.backend = backend
         self.limits = limits or SandboxLimits()
         self.image = image
+        self._proc: subprocess.Popen[str] | None = None
 
     def list_files(self, path: str = ".") -> str:
         return self._text("list", path=path)
@@ -84,27 +85,62 @@ class SandboxSession:
             raise SandboxError(f"unknown sandbox backend: {self.backend}")
         return self._local(body, network=network)
 
+    def close(self) -> None:
+        proc = self._proc
+        self._proc = None
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            if proc.stdin is not None:
+                proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                proc.stdin.flush()
+                proc.stdin.close()
+            proc.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            proc.kill()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:
+            return
+
     def _local(self, payload: dict[str, Any], *, network: bool) -> dict[str, Any]:
-        command = [sys.executable, str(ENTRYPOINT)]
-        if not network and payload["cmd"] == "run_tests" and shutil.which("sandbox-exec"):
-            command = ["sandbox-exec", "-p", NETWORK_PROFILE, *command]
-        completed = subprocess.run(
-            command,
-            input=json.dumps(payload),
+        del network
+        proc = self._ensure_local()
+        if proc.stdin is None or proc.stdout is None:
+            raise SandboxError("sandbox pipes are closed")
+        proc.stdin.write(json.dumps(payload) + "\n")
+        proc.stdin.flush()
+        timeout = int(payload["timeout_seconds"]) + 5
+        ready, _, _ = select.select([proc.stdout], [], [], timeout)
+        if not ready:
+            self.close()
+            raise SandboxError("sandbox timed out")
+        line = proc.stdout.readline()
+        if not line:
+            err = proc.stderr.read() if proc.stderr is not None else ""
+            self.close()
+            raise SandboxError(err.strip() or "sandbox produced no output")
+        try:
+            parsed = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise SandboxError(line[-500:]) from exc
+        return cast(dict[str, Any], parsed)
+
+    def _ensure_local(self) -> subprocess.Popen[str]:
+        if self._proc is not None and self._proc.poll() is None:
+            return self._proc
+        self._proc = subprocess.Popen(
+            [sys.executable, str(ENTRYPOINT), "--serve"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            capture_output=True,
             cwd=self.workspace,
             env=scrub_env(),
-            timeout=int(payload["timeout_seconds"]) + 5,
-            check=False,
         )
-        if not completed.stdout.strip():
-            raise SandboxError(completed.stderr.strip() or "sandbox produced no output")
-        try:
-            parsed = json.loads(completed.stdout)
-        except json.JSONDecodeError as exc:
-            raise SandboxError(completed.stdout[-500:]) from exc
-        return cast(dict[str, Any], parsed)
+        return self._proc
 
     def _docker(self, payload: dict[str, Any], *, network: bool) -> dict[str, Any]:
         if shutil.which("docker") is None:

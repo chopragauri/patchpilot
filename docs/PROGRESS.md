@@ -13,6 +13,7 @@
 ## Next
 
 - Nothing blocking in the repo. Real GitHub and a hosted deploy are in TODO_FOR_ME.md.
+- Local sandbox calls reuse one process. The run page stops polling after a terminal status.
 
 ## Blockers
 

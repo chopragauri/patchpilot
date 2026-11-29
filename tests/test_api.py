@@ -46,9 +46,7 @@ def _auth(token: str) -> dict[str, str]:
 
 
 async def test_dev_token_is_rejected_in_production(tmp_path: Path) -> None:
-    dev = Settings(
-        environment="test", dev_auth_secret="test-secret", database_url=f"sqlite+aiosqlite:///{tmp_path}/a.db"
-    )
+    dev = Settings(environment="test", dev_auth_secret="test-secret", database_url=f"sqlite+aiosqlite:///{tmp_path}/a.db")
     token = issue_dev_token(dev, "111", "gauri")
     production = Settings(
         environment="production",
@@ -78,6 +76,63 @@ async def test_seed_lists_only_the_member_repository(api: tuple[AsyncClient, Set
     other = issue_dev_token(settings, "222", "other")
     hidden = await client.get("/repos", headers=_auth(other))
     assert hidden.json()["repositories"] == []
+
+
+async def test_repository_page_does_not_hide_a_later_member(
+    api: tuple[AsyncClient, Settings, async_sessionmaker[AsyncSession]],
+) -> None:
+    client, settings, maker = api
+    token = issue_dev_token(settings, "111", "gauri")
+    async with maker() as session:
+        first = Installation(
+            id="old-i",
+            github_installation_id=2,
+            account_login="other",
+            account_type="User",
+            member_github_user_ids=["222"],
+            created_at=datetime.now(UTC),
+        )
+        session.add(first)
+        await session.flush()
+        session.add(
+            Repository(
+                id="old-r",
+                installation_id="old-i",
+                github_repo_id=2,
+                owner="other",
+                name="hidden",
+                default_branch="main",
+                allowlisted=True,
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.flush()
+        second = Installation(
+            id="new-i",
+            github_installation_id=3,
+            account_login="gauri",
+            account_type="User",
+            member_github_user_ids=["111"],
+            created_at=datetime.now(UTC),
+        )
+        session.add(second)
+        await session.flush()
+        session.add(
+            Repository(
+                id="new-r",
+                installation_id="new-i",
+                github_repo_id=3,
+                owner="gauri",
+                name="mine",
+                default_branch="main",
+                allowlisted=True,
+                created_at=datetime.now(UTC),
+            )
+        )
+        await session.commit()
+    listed = await client.get("/repos?limit=1", headers=_auth(token))
+    assert listed.status_code == 200
+    assert [row["name"] for row in listed.json()["repositories"]] == ["mine"]
 
 
 async def test_event_stream_resumes_after_the_last_event_id(
@@ -144,9 +199,7 @@ async def test_event_stream_resumes_after_the_last_event_id(
                 )
             )
         await session.commit()
-    async with client.stream(
-        "GET", "/runs/run/events", headers={**_auth(token), "Last-Event-ID": "1"}
-    ) as response:
+    async with client.stream("GET", "/runs/run/events", headers={**_auth(token), "Last-Event-ID": "1"}) as response:
         body = await response.aread()
     text = body.decode()
     assert "id: 2" in text

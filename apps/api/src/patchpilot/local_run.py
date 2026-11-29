@@ -72,6 +72,7 @@ async def execute_local_task(workspace: Path, *, approve: bool, script: list[dic
                 version="v2",
             )
     finally:
+        session.close()
         await tools.aclose()
     return {
         "state": dict(output.value),

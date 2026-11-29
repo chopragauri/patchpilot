@@ -13,6 +13,21 @@ def _session(tmp_path: Path, **limits: int) -> SandboxSession:
     return SandboxSession(tmp_path, backend="local", limits=SandboxLimits(**limits))
 
 
+def test_local_session_reuses_one_process(tmp_path: Path) -> None:
+    (tmp_path / "mod.py").write_text("value = 1\n", encoding="utf-8")
+    session = _session(tmp_path)
+    try:
+        session.list_files(".")
+        process = session._proc
+        assert process is not None
+        pid = process.pid
+        session.search("value")
+        assert session._proc is not None
+        assert session._proc.pid == pid
+    finally:
+        session.close()
+
+
 def test_entrypoint_exists() -> None:
     assert ENTRYPOINT.is_file()
 

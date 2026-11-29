@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import String, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from patchpilot.db.models import (
@@ -24,8 +24,16 @@ def new_id() -> str:
 
 
 async def list_repositories(session: AsyncSession, user_id: str, *, limit: int, offset: int) -> list[Repository]:
-    rows = await session.scalars(select(Repository).order_by(Repository.created_at).offset(offset).limit(limit))
-    return [row for row in rows if await _user_can_see_repo(session, row, user_id)]
+    visible = cast(Installation.member_github_user_ids, String).contains(f'"{user_id}"')
+    rows = await session.scalars(
+        select(Repository)
+        .join(Installation, Repository.installation_id == Installation.id)
+        .where(visible)
+        .order_by(Repository.created_at)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(rows)
 
 
 async def list_issues(session: AsyncSession, repository_id: str, user_id: str, *, limit: int, offset: int) -> list[Issue]:

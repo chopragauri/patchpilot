@@ -263,6 +263,23 @@ async def approve(run_id: str, body: ApprovalBody, request: Request) -> dict[str
     return {"status": "accepted"}
 
 
+@router.get("/runs/{run_id}/view")
+async def run_view(run_id: str, request: Request) -> dict[str, Any]:
+    principal = _principal(request)
+    async with request.app.state.sessionmaker() as session:
+        run = await session.get(AgentRun, run_id)
+        if run is None or run.requested_by != principal.github_user_id:
+            raise HTTPException(status_code=404, detail="not found")
+        pull = await session.scalar(select(PullRequest).where(PullRequest.run_id == run_id))
+        patch = await session.scalar(select(Patch).where(Patch.run_id == run_id).order_by(Patch.created_at.desc()))
+        rows = await events_after(session, run_id, 0)
+        summary = run_summary(run)
+        summary["pull_request"] = public_pull(pull) if pull else None
+        summary["diff"] = patch.diff if patch else ""
+        summary["events"] = [{"seq": row.seq, "type": row.event_type, "payload": row.payload} for row in rows]
+    return summary
+
+
 @router.get("/runs/{run_id}/log")
 async def event_log(run_id: str, request: Request) -> dict[str, Any]:
     principal = _principal(request)

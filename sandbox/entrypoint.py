@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import resource
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
@@ -19,11 +20,42 @@ MAX_SEARCH_HITS = 50
 MAX_LISTED_FILES = 500
 
 
+NETWORK_PROFILE = "(version 1)\n(allow default)\n(deny network*)\n"
+
+
 def main() -> None:
+    if "--serve" in sys.argv:
+        serve()
+        return
     payload = json.loads(sys.stdin.read() or "{}")
     workspace = Path.cwd()
     result = dispatch(workspace, payload)
     sys.stdout.write(json.dumps(result))
+
+
+def serve() -> None:
+    """Answer one JSON command per line so a run can reuse this process."""
+    workspace = Path.cwd()
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError:
+            _emit(_fail("invalid json"))
+            continue
+        if payload.get("cmd") == "shutdown":
+            break
+        try:
+            result = dispatch(workspace, payload)
+        except Exception as exc:
+            result = _fail(exc.__class__.__name__)
+        _emit(result)
+
+
+def _emit(result: dict[str, Any]) -> None:
+    sys.stdout.write(json.dumps(result) + "\n")
+    sys.stdout.flush()
 
 
 def dispatch(workspace: Path, payload: dict[str, Any]) -> dict[str, Any]:
@@ -149,6 +181,8 @@ def run_tests(workspace: Path, payload: dict[str, Any]) -> dict[str, Any]:
         junit,
         *[str(item) for item in args],
     ]
+    if shutil.which("sandbox-exec"):
+        command = ["sandbox-exec", "-p", NETWORK_PROFILE, *command]
     try:
         return _run_command(command, workspace, payload, tests=junit, limit_resources=True)
     finally:

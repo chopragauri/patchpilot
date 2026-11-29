@@ -60,6 +60,14 @@ Next.js 16's starter turns on cache components. PatchPilot's run page changes wh
 
 Skipping the reproduce step means there is no new test that failed on the base commit. The gate still rejects that, so baseline B cannot open a pull request. The harness can score the edited workspace against hidden tests anyway, which keeps the comparison honest.
 
+## One local sandbox process serves the whole run
+
+Starting Python for every list, search, and read was most of the wait on a short task. The local backend now keeps one process open and sends it a command per line. Pytest still starts fresh, with the network profile and resource limits, because those limits should not stick to the next command.
+
+## Repository pages are filtered before the limit
+
+A page size of one used to load the first row and then drop it if it belonged to someone else, so your own repository could disappear. The query joins installations and keeps only your memberships before `limit` and `offset`.
+
 ## Docker is the sandbox, with an explicit local backend
 
 Production uses one disposable container per run. Machines and CI jobs without a Docker daemon can set `SANDBOX_BACKEND=local`. That path uses the same command allowlist, output cap, timeout, disk cap, and secret scrubbing. It is not a silent fallback: the default remains `docker`.
