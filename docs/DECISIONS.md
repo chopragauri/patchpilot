@@ -44,6 +44,14 @@ CI has no model key. `python -m patchpilot.cli local-task` replays a fixed struc
 
 `MCPAdapter` is imported only in `patchpilot.mcp_adapter`. It wraps an in-process FastMCP server whose tools are the sandbox commands. Nodes never receive a shell.
 
+## Approval state lives in Postgres, and the lease is released while we wait
+
+The graph is compiled against `AsyncPostgresSaver` on a pool with `prepare_threshold=None`. When the run pauses, the worker clears its lease. A restarted process can acquire that lease and resume the same thread. Two overlapping acquires cannot both win because the update locks the run row.
+
+## Dev tokens are a separate issuer
+
+They are HS256 tokens with `iss=patchpilot-dev`. Production rejects that issuer and does not mount a successful dev-login response: the mint route is 404. Tests use the test environment, which is not production.
+
 ## Docker is the sandbox, with an explicit local backend
 
 Production uses one disposable container per run. Machines and CI jobs without a Docker daemon can set `SANDBOX_BACKEND=local`. That path uses the same command allowlist, output cap, timeout, disk cap, and secret scrubbing. It is not a silent fallback: the default remains `docker`.

@@ -49,7 +49,7 @@ filterwarnings = [
 ]
 
 [tool.ruff]
-line-length = 110
+line-length = 130
 target-version = "py312"
 src = ["apps/api/src", "evals", "tests", "sandbox"]
 

@@ -5,8 +5,10 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from langgraph.checkpoint.memory import InMemorySaver
 
 from patchpilot.api.routes.health import router as health_router
+from patchpilot.api.routes.product import router as product_router
 from patchpilot.config import Settings, get_settings
 from patchpilot.db.session import create_engine, create_sessionmaker
 from patchpilot.logging import configure_logging
@@ -27,6 +29,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.engine = engine
     app.state.sessionmaker = sessionmaker
+    app.state.checkpointer = InMemorySaver()
+    app.state.tasks = set()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -35,6 +39,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(health_router)
+    app.include_router(product_router)
     return app
 
 

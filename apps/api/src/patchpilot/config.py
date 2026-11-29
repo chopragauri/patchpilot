@@ -45,7 +45,7 @@ class Settings(BaseSettings):
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
 
     def dev_auth_allowed(self) -> bool:
-        return self.environment == "development"
+        return self.environment != "production"
 
 
 @lru_cache(maxsize=1)
