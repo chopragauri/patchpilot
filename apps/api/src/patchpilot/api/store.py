@@ -23,27 +23,17 @@ def new_id() -> str:
     return str(uuid4())
 
 
-async def list_repositories(
-    session: AsyncSession, user_id: str, *, limit: int, offset: int
-) -> list[Repository]:
-    rows = await session.scalars(
-        select(Repository).order_by(Repository.created_at).offset(offset).limit(limit)
-    )
+async def list_repositories(session: AsyncSession, user_id: str, *, limit: int, offset: int) -> list[Repository]:
+    rows = await session.scalars(select(Repository).order_by(Repository.created_at).offset(offset).limit(limit))
     return [row for row in rows if await _user_can_see_repo(session, row, user_id)]
 
 
-async def list_issues(
-    session: AsyncSession, repository_id: str, user_id: str, *, limit: int, offset: int
-) -> list[Issue]:
+async def list_issues(session: AsyncSession, repository_id: str, user_id: str, *, limit: int, offset: int) -> list[Issue]:
     repo = await session.get(Repository, repository_id)
     if repo is None or not await _user_can_see_repo(session, repo, user_id):
         return []
     rows = await session.scalars(
-        select(Issue)
-        .where(Issue.repository_id == repository_id)
-        .order_by(Issue.updated_at.desc())
-        .offset(offset)
-        .limit(limit)
+        select(Issue).where(Issue.repository_id == repository_id).order_by(Issue.updated_at.desc()).offset(offset).limit(limit)
     )
     return list(rows)
 
@@ -51,16 +41,12 @@ async def list_issues(
 async def recent_run_count(session: AsyncSession, user_id: str) -> int:
     cutoff = datetime.now(UTC) - timedelta(hours=1)
     count = await session.scalar(
-        select(func.count())
-        .select_from(AgentRun)
-        .where(AgentRun.requested_by == user_id, AgentRun.created_at >= cutoff)
+        select(func.count()).select_from(AgentRun).where(AgentRun.requested_by == user_id, AgentRun.created_at >= cutoff)
     )
     return int(count or 0)
 
 
-async def append_event(
-    session: AsyncSession, run_id: str, event_type: str, payload: dict[str, Any]
-) -> RunEvent:
+async def append_event(session: AsyncSession, run_id: str, event_type: str, payload: dict[str, Any]) -> RunEvent:
     current = await session.scalar(select(func.max(RunEvent.seq)).where(RunEvent.run_id == run_id))
     event = RunEvent(
         id=new_id(),
@@ -76,9 +62,7 @@ async def append_event(
 
 
 async def events_after(session: AsyncSession, run_id: str, seq: int) -> list[RunEvent]:
-    rows = await session.scalars(
-        select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.seq > seq).order_by(RunEvent.seq)
-    )
+    rows = await session.scalars(select(RunEvent).where(RunEvent.run_id == run_id, RunEvent.seq > seq).order_by(RunEvent.seq))
     return list(rows)
 
 

@@ -19,6 +19,7 @@ class PullRequestRequest:
     body: str
     diff: str
     idempotency_key: str
+    workspace: str = ""
 
 
 @dataclass

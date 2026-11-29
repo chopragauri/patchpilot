@@ -108,9 +108,7 @@ class RunContext:
 
 
 def build_graph(checkpointer: Any) -> Any:
-    graph: StateGraph[AgentState, RunContext, AgentState, AgentState] = StateGraph(
-        AgentState, context_schema=RunContext
-    )
+    graph: StateGraph[AgentState, RunContext, AgentState, AgentState] = StateGraph(AgentState, context_schema=RunContext)
     graph.add_node("intake", intake)
     graph.add_node("reproduce", reproduce)
     graph.add_node("localize", localize)
@@ -157,6 +155,8 @@ async def intake(state: AgentState, runtime: Runtime[RunContext]) -> dict[str, A
 
 
 async def reproduce(state: AgentState, runtime: Runtime[RunContext]) -> dict[str, Any]:
+    if state.get("skip_reproduce"):
+        return {"repro_nodeid": "", "repro_report": [], "baseline": []}
     blocked = _budget(state, runtime.context.limits)
     if blocked:
         return _stop(state, blocked)
@@ -341,6 +341,7 @@ async def open_pr(state: AgentState, runtime: Runtime[RunContext]) -> dict[str, 
         body=_pull_body(state),
         diff=state.get("diff", ""),
         idempotency_key=f"run:{state['run_id']}",
+        workspace=state.get("workspace", ""),
     )
     try:
         pull = await runtime.context.github.open_pull_request(request)
@@ -403,9 +404,7 @@ def _budget(state: AgentState, limits: RunLimits) -> str | None:
 
 
 def _cost(state: AgentState, limits: RunLimits) -> float:
-    return (
-        state.get("tokens_in", 0) * limits.input_price + state.get("tokens_out", 0) * limits.output_price
-    ) / 1_000_000
+    return (state.get("tokens_in", 0) * limits.input_price + state.get("tokens_out", 0) * limits.output_price) / 1_000_000
 
 
 def _stop(state: AgentState, reason: str) -> dict[str, Any]:
@@ -420,9 +419,7 @@ def _usage(state: AgentState, usage: Usage) -> dict[str, Any]:
     }
 
 
-async def _ask(
-    runtime: Runtime[RunContext], schema_name: str, schema: type[Any], user: str
-) -> tuple[Any, Usage]:
+async def _ask(runtime: Runtime[RunContext], schema_name: str, schema: type[Any], user: str) -> tuple[Any, Usage]:
     return await runtime.context.llm.complete(
         schema_name=schema_name,
         schema=schema,
@@ -479,12 +476,7 @@ def new_file_diff(path: str, content: str) -> str:
     lines = content.splitlines() or [""]
     body = "\n".join(f"+{line}" for line in lines)
     return (
-        f"diff --git a/{path} b/{path}\n"
-        "new file mode 100644\n"
-        "--- /dev/null\n"
-        f"+++ b/{path}\n"
-        f"@@ -0,0 +1,{len(lines)} @@\n"
-        f"{body}\n"
+        f"diff --git a/{path} b/{path}\nnew file mode 100644\n--- /dev/null\n+++ b/{path}\n@@ -0,0 +1,{len(lines)} @@\n{body}\n"
     )
 
 

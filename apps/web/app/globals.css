@@ -1,21 +1,47 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
-  --background: #f3f0e8;
-  --foreground: #1c1915;
-  --accent: #0b6e4f;
+  --paper: #f3efe4;
+  --ink: #1b1914;
+  --pine: #0f6b4c;
+  --rust: #9a3412;
+  --line: #ddd4c3;
+  --card: #fffaf2;
+  --muted: #5e584e;
+}
+
+.dark {
+  --paper: #141611;
+  --ink: #efe8da;
+  --pine: #7dcea5;
+  --rust: #f0a07a;
+  --line: #2c3128;
+  --card: #1c201a;
+  --muted: #b7ad9d;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-accent: var(--accent);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-pine: var(--pine);
+  --color-rust: var(--rust);
+  --color-line: var(--line);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+  --font-mono: var(--font-mono);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--paper);
+  color: var(--ink);
   font-family: var(--font-sans), "Avenir Next", "Segoe UI", sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pine);
+  outline-offset: 2px;
 }

@@ -55,9 +55,7 @@ async def execute_run(
     if not workspace.exists():
         await _fail(sessionmaker, run_id, "workspace is missing")
         return
-    session_box = SandboxSession(
-        workspace, backend=settings.sandbox_backend, limits=SandboxLimits(timeout_seconds=30)
-    )
+    session_box = SandboxSession(workspace, backend=settings.sandbox_backend, limits=SandboxLimits(timeout_seconds=30))
     tools = await open_tools(session_box)
     client = github or FakeGitHub(base_sha=base_commit)
     graph = build_graph(checkpointer or InMemorySaver())
@@ -102,9 +100,7 @@ async def prepare_fixture_workspace(settings: Settings, run_id: str) -> tuple[Pa
     return destination, snapshot(destination)
 
 
-async def _record(
-    sessionmaker: async_sessionmaker[AsyncSession], run_id: str, output: Any, github: FakeGitHub
-) -> None:
+async def _record(sessionmaker: async_sessionmaker[AsyncSession], run_id: str, output: Any, github: FakeGitHub) -> None:
     state = dict(output.value)
     async with sessionmaker() as session:
         run = await session.get(AgentRun, run_id)
@@ -136,9 +132,7 @@ async def _record(
             run.error = str(state.get("give_up_reason") or "stopped")
             await append_event(session, run_id, "gave_up", {"reason": run.error})
         if state.get("diff"):
-            session.add(
-                Patch(id=new_id(), run_id=run_id, diff=str(state["diff"]), base_commit=run.base_commit)
-            )
+            session.add(Patch(id=new_id(), run_id=run_id, diff=str(state["diff"]), base_commit=run.base_commit))
         if state.get("gate"):
             await append_event(session, run_id, "gate", state["gate"])
         approval = state.get("approval")

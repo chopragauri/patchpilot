@@ -5,6 +5,7 @@ import json
 from datetime import UTC, datetime
 from typing import Any
 
+from evals.run import build_report
 from fastapi import APIRouter, Header, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -35,6 +36,12 @@ from patchpilot.local_run import repo_root
 from patchpilot.prompts import PROMPT_VERSION
 
 router = APIRouter()
+
+
+@router.get("/evals/report")
+async def eval_report(request: Request) -> dict[str, Any]:
+    _principal(request)
+    return build_report("heldout", "C")
 
 
 class DevTokenBody(BaseModel):
@@ -110,9 +117,7 @@ async def seed(request: Request) -> dict[str, str]:
             clone_url="fixture:local-task",
             created_at=datetime.now(UTC),
         )
-        issue_text = (repo_root() / "evals" / "fixtures" / "local_task" / "issue.md").read_text(
-            encoding="utf-8"
-        )
+        issue_text = (repo_root() / "evals" / "fixtures" / "local_task" / "issue.md").read_text(encoding="utf-8")
         issue = Issue(
             id=new_id(),
             repository_id=repository.id,
@@ -138,10 +143,7 @@ async def repos(request: Request, limit: int = 20, offset: int = 0) -> dict[str,
     async with request.app.state.sessionmaker() as session:
         rows = await list_repositories(session, principal.github_user_id, limit=limit, offset=offset)
     return {
-        "repositories": [
-            {"id": row.id, "owner": row.owner, "name": row.name, "allowlisted": row.allowlisted}
-            for row in rows
-        ]
+        "repositories": [{"id": row.id, "owner": row.owner, "name": row.name, "allowlisted": row.allowlisted} for row in rows]
     }
 
 
@@ -151,12 +153,7 @@ async def issues(repository_id: str, request: Request, limit: int = 20, offset: 
     limit, offset = _page(limit, offset)
     async with request.app.state.sessionmaker() as session:
         rows = await list_issues(session, repository_id, principal.github_user_id, limit=limit, offset=offset)
-    return {
-        "issues": [
-            {"id": row.id, "number": row.github_issue_number, "title": row.title, "state": row.state}
-            for row in rows
-        ]
-    }
+    return {"issues": [{"id": row.id, "number": row.github_issue_number, "title": row.title, "state": row.state} for row in rows]}
 
 
 @router.post("/runs", status_code=202)
@@ -198,9 +195,7 @@ async def start_run(body: RunBody, request: Request) -> dict[str, Any]:
         await session.commit()
     _schedule(
         request,
-        execute_run(
-            settings, request.app.state.sessionmaker, run_id, checkpointer=request.app.state.checkpointer
-        ),
+        execute_run(settings, request.app.state.sessionmaker, run_id, checkpointer=request.app.state.checkpointer),
     )
     return {"id": run_id, "status": "queued"}
 
@@ -240,9 +235,7 @@ async def get_diff(run_id: str, request: Request) -> dict[str, Any]:
         run = await session.get(AgentRun, run_id)
         if run is None or run.requested_by != principal.github_user_id:
             raise HTTPException(status_code=404, detail="not found")
-        patch = await session.scalar(
-            select(Patch).where(Patch.run_id == run_id).order_by(Patch.created_at.desc())
-        )
+        patch = await session.scalar(select(Patch).where(Patch.run_id == run_id).order_by(Patch.created_at.desc()))
     if patch is None:
         return {"diff": ""}
     return public_patch(patch)
@@ -270,10 +263,19 @@ async def approve(run_id: str, body: ApprovalBody, request: Request) -> dict[str
     return {"status": "accepted"}
 
 
+@router.get("/runs/{run_id}/log")
+async def event_log(run_id: str, request: Request) -> dict[str, Any]:
+    principal = _principal(request)
+    async with request.app.state.sessionmaker() as session:
+        run = await session.get(AgentRun, run_id)
+        if run is None or run.requested_by != principal.github_user_id:
+            raise HTTPException(status_code=404, detail="not found")
+        rows = await events_after(session, run_id, 0)
+    return {"events": [{"seq": row.seq, "type": row.event_type, "payload": row.payload} for row in rows]}
+
+
 @router.get("/runs/{run_id}/events")
-async def events(
-    run_id: str, request: Request, last_event_id: str | None = Header(default=None)
-) -> StreamingResponse:
+async def events(run_id: str, request: Request, last_event_id: str | None = Header(default=None)) -> StreamingResponse:
     principal = _principal(request)
     async with request.app.state.sessionmaker() as session:
         run = await session.get(AgentRun, run_id)

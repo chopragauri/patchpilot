@@ -1,9 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Live run state is authenticated and changes during a review.
+  // Caching the page would show a stale diff after approval.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {

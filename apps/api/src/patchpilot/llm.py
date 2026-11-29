@@ -51,9 +51,7 @@ class ScriptedLLM:
         turn = self.turns[self.calls]
         self.calls += 1
         if turn.get("schema") != schema_name:
-            raise RuntimeError(
-                f"expected scripted schema {turn.get('schema')} but node asked for {schema_name}"
-            )
+            raise RuntimeError(f"expected scripted schema {turn.get('schema')} but node asked for {schema_name}")
         parsed = schema.model_validate(turn["data"])
         return parsed, Usage(input_tokens=12, output_tokens=24)
 

@@ -35,9 +35,7 @@ def load_script() -> list[dict[str, Any]]:
     return turns
 
 
-async def execute_local_task(
-    workspace: Path, *, approve: bool, script: list[dict[str, Any]] | None = None
-) -> dict[str, Any]:
+async def execute_local_task(workspace: Path, *, approve: bool, script: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Run the fixture task with a scripted model. This is not an eval score."""
     materialize_local_task(workspace)
     base = snapshot(workspace)

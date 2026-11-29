@@ -1,0 +1,9 @@
+{
+  "title": "increment does not add one",
+  "note": "Recorded from the local fixture. Replaying this page does not call a model.",
+  "status": "completed",
+  "diff": "diff --git a/counter/counter.py b/counter/counter.py\nindex 249ff5a..3f61573 100644\n--- a/counter/counter.py\n+++ b/counter/counter.py\n@@ -1,2 +1,2 @@\n def increment(n: int) -> int:\n-    return n\n+    return n + 1\ndiff --git a/tests/test_increment.py b/tests/test_increment.py\nnew file mode 100644\nindex 0000000..89b830e\n--- /dev/null\n+++ b/tests/test_increment.py\n@@ -0,0 +1,5 @@\n+from counter.counter import increment\n+\n+\n+def test_increment_adds_one():\n+    assert increment(1) == 2\n",
+  "repro": "failed",
+  "after": "passed",
+  "pull_request": "https://github.com/chopragauri/local-task/pull/1"
+}

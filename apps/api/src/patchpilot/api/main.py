@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.checkpoint.memory import InMemorySaver
 
+from patchpilot.api.routes.github import router as github_router
 from patchpilot.api.routes.health import router as health_router
 from patchpilot.api.routes.product import router as product_router
 from patchpilot.config import Settings, get_settings
@@ -22,6 +23,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        if settings.database_url.startswith("sqlite"):
+            from patchpilot.db.base import Base
+
+            async with engine.begin() as connection:
+                await connection.run_sync(Base.metadata.create_all)
         yield
         await app.state.engine.dispose()
 
@@ -40,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.include_router(health_router)
     app.include_router(product_router)
+    app.include_router(github_router)
     return app
 
 

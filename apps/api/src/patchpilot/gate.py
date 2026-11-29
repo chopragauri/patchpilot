@@ -101,11 +101,7 @@ def _paths(diff: str) -> list[str]:
 
 def _added_skip(diff: str) -> bool:
     for line in diff.splitlines():
-        if (
-            line.startswith("+")
-            and not line.startswith("+++")
-            and any(marker in line for marker in SKIP_MARKERS)
-        ):
+        if line.startswith("+") and not line.startswith("+++") and any(marker in line for marker in SKIP_MARKERS):
             return True
     return False
 
@@ -129,11 +125,7 @@ def _missing_tests(before: list[dict[str, str]], after: list[dict[str, str]]) ->
 
 def _new_failures(before: list[dict[str, str]], after: list[dict[str, str]]) -> list[str]:
     before_failed = {case["nodeid"] for case in before if case["outcome"] == "failed"}
-    return sorted(
-        case["nodeid"]
-        for case in after
-        if case["outcome"] == "failed" and case["nodeid"] not in before_failed
-    )
+    return sorted(case["nodeid"] for case in after if case["outcome"] == "failed" and case["nodeid"] not in before_failed)
 
 
 def _skip_increase(before: list[dict[str, str]], after: list[dict[str, str]]) -> bool:
