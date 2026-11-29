@@ -34,9 +34,7 @@ def dispatch(workspace: Path, payload: dict[str, Any]) -> dict[str, Any]:
         if command == "list":
             return _ok(list_files(workspace, str(payload.get("path", "."))))
         if command == "search":
-            return _ok(
-                search(workspace, str(payload.get("query", "")), str(payload.get("path", ".")))
-            )
+            return _ok(search(workspace, str(payload.get("query", "")), str(payload.get("path", "."))))
         if command == "read":
             return _ok(
                 read_file(
@@ -211,9 +209,7 @@ def _parse_junit(path: str) -> list[dict[str, str]]:
     for case in cases:
         name = case.attrib.get("name", "")
         filename = case.attrib.get("file") or ""
-        nodeid = (
-            f"{filename}::{name}" if filename else f"{case.attrib.get('classname', '')}::{name}"
-        )
+        nodeid = f"{filename}::{name}" if filename else f"{case.attrib.get('classname', '')}::{name}"
         if case.find("failure") is not None or case.find("error") is not None:
             outcome = "failed"
         elif case.find("skipped") is not None:

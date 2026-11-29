@@ -5,10 +5,11 @@
 - Phase 1: schema, health check, CI, Compose.
 - Phase 2: sandbox command allowlist, resource limits, and Docker argument builder.
 - Phase 3: MCP tools, LangGraph run, gate, and a scripted local task that really runs pytest.
+- Phase 4: 30 hidden-test tasks and baseline A. Official scores stay "not run" without a model key.
 
 ## Next
 
-- Eval tasks, the harness, and baseline A.
+- Persist runs, stream events, and resume approval.
 
 ## Blockers
 

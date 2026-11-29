@@ -95,9 +95,7 @@ def test_row_level_security_hides_other_installations() -> None:
             )
             connection.execute(text("SELECT set_config('patchpilot.github_user_id', '111', true)"))
             connection.execute(text("SET LOCAL ROLE patchpilot_authenticated"))
-            visible = (
-                connection.execute(text("SELECT id FROM repositories ORDER BY id")).scalars().all()
-            )
+            visible = connection.execute(text("SELECT id FROM repositories ORDER BY id")).scalars().all()
             hidden_evals = connection.execute(text("SELECT id FROM eval_runs")).scalars().all()
             transaction.rollback()
     finally:

@@ -45,9 +45,7 @@ def upgrade() -> None:
     op.create_table(
         "repositories",
         sa.Column("id", sa.String(36), primary_key=True),
-        sa.Column(
-            "installation_id", sa.String(36), sa.ForeignKey("installations.id"), nullable=False
-        ),
+        sa.Column("installation_id", sa.String(36), sa.ForeignKey("installations.id"), nullable=False),
         sa.Column("github_repo_id", sa.Integer(), nullable=False),
         sa.Column("owner", sa.String(255), nullable=False),
         sa.Column("name", sa.String(255), nullable=False),

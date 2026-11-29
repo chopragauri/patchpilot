@@ -54,9 +54,7 @@ class Repository(Base):
 
 class Issue(Base):
     __tablename__ = "issues"
-    __table_args__ = (
-        UniqueConstraint("repository_id", "github_issue_number", name="uq_issues_repo_number"),
-    )
+    __table_args__ = (UniqueConstraint("repository_id", "github_issue_number", name="uq_issues_repo_number"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
     repository_id: Mapped[str] = mapped_column(ForeignKey("repositories.id"))
@@ -92,9 +90,7 @@ class AgentRun(Base):
     estimated_cost: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     worker_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
-    lease_expires_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
@@ -152,9 +148,7 @@ class PullRequest(Base):
     __tablename__ = "pull_requests"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True)
-    run_id: Mapped[str] = mapped_column(
-        ForeignKey("agent_runs.id", ondelete="CASCADE"), unique=True
-    )
+    run_id: Mapped[str] = mapped_column(ForeignKey("agent_runs.id", ondelete="CASCADE"), unique=True)
     github_pr_number: Mapped[int | None] = mapped_column(Integer, nullable=True)
     url: Mapped[str] = mapped_column(Text)
     head_branch: Mapped[str] = mapped_column(String(255))

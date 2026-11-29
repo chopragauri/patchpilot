@@ -138,9 +138,7 @@ def test_child_process_limit_is_applied(tmp_path: Path) -> None:
     assert recorded <= 15
 
 
-def test_github_token_is_not_visible_to_tests(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_github_token_is_not_visible_to_tests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GITHUB_TOKEN", "super-secret-value")
     monkeypatch.setenv("DATABASE_URL", "postgres://user:password@db/app")
     (tmp_path / "test_env.py").write_text(
