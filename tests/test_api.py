@@ -78,6 +78,20 @@ async def test_seed_lists_only_the_member_repository(api: tuple[AsyncClient, Set
     assert hidden.json()["repositories"] == []
 
 
+async def test_eval_page_uses_a_saved_report(api: tuple[AsyncClient, Settings, async_sessionmaker[AsyncSession]]) -> None:
+    client, settings, _maker = api
+    token = issue_dev_token(settings, "111", "gauri")
+    report_path = Path(settings.workspace_root).parent / "eval-report.json"
+    report_path.write_text(
+        '{"status":"complete","split":"heldout","baseline":"C","task_count":12,"sample_size":1,"resolve_rate":0}',
+        encoding="utf-8",
+    )
+    response = await client.get("/evals/report", headers=_auth(token))
+    assert response.status_code == 200
+    assert response.json()["status"] == "complete"
+    assert response.json()["sample_size"] == 1
+
+
 async def test_repository_page_does_not_hide_a_later_member(
     api: tuple[AsyncClient, Settings, async_sessionmaker[AsyncSession]],
 ) -> None:

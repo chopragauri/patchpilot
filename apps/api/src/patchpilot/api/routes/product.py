@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from evals.run import build_report
@@ -41,6 +42,14 @@ router = APIRouter()
 @router.get("/evals/report")
 async def eval_report(request: Request) -> dict[str, Any]:
     _principal(request)
+    saved = Path(request.app.state.settings.workspace_root).parent / "eval-report.json"
+    if saved.is_file():
+        try:
+            loaded = json.loads(saved.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            loaded = None
+        if isinstance(loaded, dict) and loaded.get("status"):
+            return loaded
     return build_report("heldout", "C")
 
 
