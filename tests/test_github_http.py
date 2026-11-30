@@ -144,3 +144,57 @@ async def test_webhook_route_ignores_a_repeated_delivery(tmp_path: Path) -> None
     assert second.json()["status"] == "duplicate"
     assert bad.status_code == 401
     await app.state.engine.dispose()
+
+
+async def test_installation_webhook_stores_the_repository_and_issue(tmp_path: Path) -> None:
+    settings = Settings(
+        environment="test",
+        database_url=f"sqlite+aiosqlite:///{tmp_path / 'hook.db'}",
+        github_webhook_secret="webhook-secret",
+        dev_auth_secret="test-secret-with-32-bytes-minimum",
+    )
+    app = create_app(settings)
+    installed = {
+        "installation": {"id": 9, "account": {"login": "chopragauri", "id": 111, "type": "User"}},
+        "repositories": [{"id": 42, "name": "demo", "full_name": "chopragauri/demo"}],
+    }
+    issue = {
+        "installation": {"id": 9, "account": {"login": "chopragauri", "id": 111, "type": "User"}},
+        "repository": {"id": 42, "name": "demo", "full_name": "chopragauri/demo"},
+        "issue": {"number": 3, "title": "add is wrong", "body": "add(2, 3) should be 5", "state": "open"},
+    }
+    from httpx import ASGITransport, AsyncClient
+
+    async with app.router.lifespan_context(app):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            first = await client.post(
+                "/github/webhook",
+                content=json.dumps(installed).encode(),
+                headers=_headers("delivery-install", "installation", installed),
+            )
+            second = await client.post(
+                "/github/webhook", content=json.dumps(issue).encode(), headers=_headers("delivery-issue", "issues", issue)
+            )
+            token = (await client.post("/auth/dev/token", json={"github_user_id": "111", "github_login": "chopragauri"})).json()[
+                "token"
+            ]
+            repos = await client.get("/repos", headers={"Authorization": f"Bearer {token}"})
+            issues = await client.get(
+                f"/repos/{repos.json()['repositories'][0]['id']}/issues",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert repos.json()["repositories"][0]["name"] == "demo"
+    assert issues.json()["issues"][0]["number"] == 3
+    await app.state.engine.dispose()
+
+
+def _headers(delivery: str, event: str, payload: dict[str, object]) -> dict[str, str]:
+    body = json.dumps(payload).encode()
+    return {
+        "X-Hub-Signature-256": _signature("webhook-secret", body),
+        "X-GitHub-Delivery": delivery,
+        "X-GitHub-Event": event,
+        "Content-Type": "application/json",
+    }

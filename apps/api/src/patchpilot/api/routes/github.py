@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Header, HTTPException, Request
 
 from patchpilot.api.store import new_id
 from patchpilot.db.models import WebhookDelivery
+from patchpilot.github.sync import apply_webhook
 from patchpilot.github.webhook import verify_signature
 
 router = APIRouter()
@@ -38,5 +40,11 @@ async def webhook(
                 received_at=datetime.now(UTC),
             )
         )
+        try:
+            payload = json.loads(body.decode() or "{}")
+        except json.JSONDecodeError:
+            payload = {}
+        if isinstance(payload, dict):
+            await apply_webhook(session, x_github_event, payload)
         await session.commit()
     return {"status": "ok"}
