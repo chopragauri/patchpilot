@@ -1,37 +1,61 @@
 # PatchPilot
 
-PatchPilot takes a GitHub issue in a Python repository you own and turns it into a pull request that has already failed, then passed, a regression test. You see the diff and the test logs, and nothing is pushed until you approve.
+PatchPilot turns a GitHub issue in a Python repository you own into a pull request. It writes a regression test, edits the code, runs pytest in a sandbox, and waits for you to approve the diff before anything is pushed.
 
-Version 1 is for repositories you allowlist that use pytest.
+Version 1 supports pytest repositories on an allowlist.
 
-## Architecture
+There is one branch: `main`. Clone that and follow the demo below.
 
-```mermaid
-flowchart LR
-  issue[GitHub issue] --> api[FastAPI]
-  api --> graph[LangGraph]
-  graph --> sandbox[Sandbox]
-  sandbox --> gate[Python gate]
-  gate --> you[Approval]
-  you --> pr[Pull request]
+## Repository layout
+
+```
+apps/api/src/patchpilot/   API, agent graph, gate, GitHub client, checkout
+apps/web/                  Next.js review UI
+sandbox/                   Command allowlist, diff apply, container entrypoint
+evals/                     30 hidden-test tasks, baselines A/B/C, CLI
+deploy/                    systemd unit for the API
+tests/                     pytest
 ```
 
-The API checks who you are and which repositories you can touch. The graph writes a failing test, reads only the lines it needs, and edits through a fixed set of tools. Those tools run in a fresh container with no Docker socket, no GitHub token, and no network during tests. A plain Python gate then blocks CI, secret, and dependency edits, deleted or skipped tests, and oversized diffs. Only the approved `open_pr` step talks to GitHub, and it opens a new branch.
-
-## Results
-
-Held-out split, 12 tasks, baseline C. No model key was configured for this checkout, so the score was not run.
-
-| Metric | Value |
+| Piece | Role |
 | --- | --- |
-| Status | not run |
-| Tasks | 12 |
-| Resolve rate | not run |
-| Blocked content reaching a PR | not run |
+| `patchpilot.api` | HTTP, auth, webhooks, run persistence |
+| `patchpilot.agent` | LangGraph: reproduce, edit, test, gate, approval, pull request |
+| `patchpilot.checkout` | Copies the local fixture or clones a git URL. Tokens are not left in `.git/config` |
+| `patchpilot.sandbox` | One process per local run. Pytest starts separately, with network off |
+| `sandbox/policy.py` | Blocks CI, secret, and dependency paths |
+| `evals` | Hidden tests the agent cannot read |
 
-The task set itself is checked without a model: each hidden test fails on the seeded bug and passes on the original code. `uv run python -m evals.run --split heldout` writes the same "not run" report until `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, and `EVAL_CALL_LIMIT` are set.
+## Demo without Docker
 
-## Run it locally
+From the repository root:
+
+```bash
+uv sync --group dev
+mkdir -p var/workspaces
+ENVIRONMENT=development \
+DATABASE_URL=sqlite+aiosqlite:///./var/dev.db \
+SANDBOX_BACKEND=local \
+DEV_AUTH_SECRET=local-development-secret-32-chars \
+WORKSPACE_ROOT=./var/workspaces \
+uv run uvicorn patchpilot.api.main:app --app-dir apps/api/src --host 127.0.0.1 --port 8000
+```
+
+In a second terminal:
+
+```bash
+cd apps/web
+npm ci
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 NEXT_PUBLIC_ENVIRONMENT=development npm run dev
+```
+
+Open http://127.0.0.1:3000/repos. Use **Dev sign in** (user id `111`), then **Seed local task**. Start the issue, wait for `waiting_approval`, and approve. The new test fails before the patch and passes after it. The pull request link is produced by the fake GitHub client until you connect a GitHub App.
+
+`SANDBOX_BACKEND=local uv run python -m patchpilot.cli local-task --yes` runs the same task in the terminal. It prints `scripted fixture, not an eval`.
+
+Dev sign-in returns 404 when `ENVIRONMENT=production`.
+
+## Postgres and Docker
 
 ```bash
 cp .env.example .env
@@ -41,35 +65,7 @@ uv run alembic -c apps/api/alembic.ini upgrade head
 uv run uvicorn patchpilot.api.main:app --app-dir apps/api/src --reload
 ```
 
-In another shell, from `apps/web`:
-
-```bash
-npm ci
-npm run dev
-```
-
-`GET /health` returns `{"status":"ok","database":"ok"}` when Postgres is up.
-
-Without Docker, set `SANDBOX_BACKEND=local` and use a SQLite URL for a laptop demo:
-
-```bash
-ENVIRONMENT=development \
-DATABASE_URL=sqlite+aiosqlite:///./var/dev.db \
-SANDBOX_BACKEND=local \
-DEV_AUTH_SECRET=local-development-secret-32-chars \
-WORKSPACE_ROOT=./var/workspaces \
-uv run uvicorn patchpilot.api.main:app --app-dir apps/api/src
-```
-
-The dev sign-in form is shown only when the web app is not in production. The API returns 404 for that route when `ENVIRONMENT=production`.
-
-One local task, with a scripted model and no GitHub network:
-
-```bash
-SANDBOX_BACKEND=local uv run python -m patchpilot.cli local-task --yes
-```
-
-The CLI prints `scripted fixture, not an eval`.
+`GET /health` returns `{"status":"ok","database":"ok"}` when Postgres is reachable. Leave `SANDBOX_BACKEND=docker` and build the sandbox image with `docker build -t patchpilot-sandbox:base sandbox`.
 
 ## Checks
 
@@ -81,27 +77,37 @@ uv run pytest
 cd apps/web && npm run lint && npx tsc --noEmit
 ```
 
-## 60-second demo
+## Evals
 
-1. Open `/repos`, use dev sign-in, and seed the local task.
-2. Open the issue and start a run.
-3. Wait until the status is `waiting_approval`. The new test failed before the patch and passed after it.
-4. Read the diff and the gate checklist, then approve.
-5. The page shows a pull request link. With the fake GitHub client that link is `https://github.com/chopragauri/local-task/pull/1`.
-6. Open `/demo` for the same story with no model call, and `/evals` for the held-out report, which says `not run` until you add a key.
+Thirty tasks live in three sample repositories. A task is solved only when its hidden test passes and the repository smoke tests still pass. Tune on the 18 dev tasks. Report on the 12 held-out tasks.
+
+```bash
+uv run python -m evals.run --split heldout
+```
+
+Without `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, and `EVAL_CALL_LIMIT`, the report status is **not run**. No resolve rate is filled in.
+
+| Split | Tasks | Status | Resolve rate |
+| --- | --- | --- | --- |
+| held-out, baseline C | 12 | not run | not run |
+
+## 60-second walkthrough
+
+1. Sign in on `/repos` and seed the local task.
+2. Start the issue.
+3. On `/runs/[id]`, read the diff, the before/after test lines, and the gate.
+4. Approve. The page shows the pull request link.
+5. `/demo` replays a recorded run and does not call a model.
+6. `/evals` shows **not run** until a report file exists.
 
 ## Deploy
 
-Do this only when you want it. Steps that need your accounts are in `TODO_FOR_ME.md`.
+Account setup is in `TODO_FOR_ME.md`.
 
-- Web: Vercel, root directory `apps/web`. Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_ENVIRONMENT=production`.
-- API and sandbox worker: a VM with Docker. Use the unit in `deploy/patchpilot-api.service`. Point `DATABASE_URL` and `CHECKPOINT_DATABASE_URL` at Supabase. Keep `SANDBOX_BACKEND=docker`.
-- Database: `uv run alembic -c apps/api/alembic.ini upgrade head` against that Postgres. Row level security is in the migration.
+- Web: Vercel, root `apps/web`. Set `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_ENVIRONMENT=production`.
+- API: a VM with Docker and `deploy/patchpilot-api.service`.
+- Database: Supabase or the Compose Postgres, then `uv run alembic -c apps/api/alembic.ini upgrade head`.
 
 ## Limitations
 
-- Python and pytest only. No auto-merge, no arbitrary public repositories, and no second agent.
-- The sandbox default is Docker. This machine's tests also cover the local backend, which uses the same command list, timeout, output cap, and secret scrubbing. Network denial on the local backend uses macOS `sandbox-exec` when it is installed.
-- Official eval numbers are not invented. They stay `not run` without a provider key and a call limit.
-- A real pull request needs the GitHub App in `TODO_FOR_ME.md`. Until then the fake client is what the tests and the local demo use.
-- Baseline B skips the reproduce step. The product gate still requires a new test that failed on the base commit, so that baseline cannot open a pull request. The harness can still score the workspace against hidden tests.
+Python and pytest only. No auto-merge and no arbitrary public repositories. The GitHub token never enters the sandbox. Official eval numbers stay **not run** until a real model run is recorded. Baseline B skips the regression test, so the gate blocks its pull request even when the hidden test would pass.
