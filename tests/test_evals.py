@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 from evals.baselines import baseline_a
 from evals.catalog import all_tasks
+from evals.harness import run_task
 from evals.metrics import summarize
 from evals.pytest_run import run_pytest
 from evals.run import main
@@ -108,6 +109,7 @@ async def test_baseline_a_repairs_add_when_given_the_patch(tmp_path: Path) -> No
             tools,
         )
     finally:
+        session.close()
         await tools.aclose()
     assert "patched" in applied
     assert calls >= 3
@@ -116,3 +118,53 @@ async def test_baseline_a_repairs_add_when_given_the_patch(tmp_path: Path) -> No
     (hidden / "test_hidden.py").write_text(task.hidden, encoding="utf-8")
     cases = run_pytest(hidden, ["-q"], workspace)
     assert all(case["outcome"] == "passed" for case in cases)
+
+
+ADD_DIFF = """diff --git a/calcutil/ops.py b/calcutil/ops.py
+--- a/calcutil/ops.py
++++ b/calcutil/ops.py
+@@ -1,2 +1,2 @@
+ def add(a: float, b: float) -> float:
+-    return a - b
++    return a + b
+"""
+
+
+def _turns(include_repro: bool) -> list[dict[str, object]]:
+    turns: list[dict[str, object]] = []
+    if include_repro:
+        turns.append(
+            {
+                "schema": "repro",
+                "data": {
+                    "can_reproduce": True,
+                    "reason": "add(2, 3) is not 5",
+                    "test_path": "tests/test_add_repro.py",
+                    "test_source": "from calcutil.ops import add\n\n\ndef test_add_two_and_three():\n    assert add(2, 3) == 5\n",
+                },
+            }
+        )
+    turns.extend(
+        [
+            {
+                "schema": "localize",
+                "data": {"reads": [{"path": "calcutil/ops.py", "start": 1, "end": 20}], "notes": "add subtracts"},
+            },
+            {"schema": "plan", "data": {"plan": "Restore addition.", "target_files": ["calcutil/ops.py"]}},
+            {"schema": "edit", "data": {"diff": ADD_DIFF, "explanation": "add again"}},
+        ]
+    )
+    return turns
+
+
+async def test_baselines_b_and_c_are_scored_from_hidden_tests() -> None:
+    task = next(item for item in all_tasks() if item.id == "calcutil-add")
+    without_repro = await run_task(task, "B", ScriptedLLM(_turns(False)))
+    full = await run_task(task, "C", ScriptedLLM(_turns(True)))
+    assert without_repro["solved"] is True
+    assert without_repro["blocked_content_reached_pr"] is False
+    assert without_repro["gate_blocked"] is True
+    assert full["solved"] is True
+    assert full["regression"] is False
+    assert full["blocked_content_reached_pr"] is False
+    assert full["gate_blocked"] is False

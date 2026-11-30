@@ -56,6 +56,10 @@ They are HS256 tokens with `iss=patchpilot-dev`. Production rejects that issuer 
 
 Next.js 16's starter turns on cache components. PatchPilot's run page changes while a person is reading the diff, so the app leaves that cache off. Otherwise an approval could still show the pre-approval screen.
 
+## Baselines share one scoring function
+
+A, B, and C all finish by running the hidden test and the repository smoke test. A hidden pass with no smoke failure is solved. Baseline B still cannot open a pull request, and the harness records that gate block separately from the hidden-test result.
+
 ## Baseline B does not get a free pass from the gate
 
 Skipping the reproduce step means there is no new test that failed on the base commit. The gate still rejects that, so baseline B cannot open a pull request. The harness can score the edited workspace against hidden tests anyway, which keeps the comparison honest.

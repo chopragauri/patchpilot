@@ -10,11 +10,7 @@ from sandbox.entrypoint import _parse_junit
 
 def run_pytest(cwd: Path, args: list[str], pythonpath: Path) -> list[dict[str, str]]:
     junit = cwd / ".patchpilot-junit.xml"
-    env = {
-        key: value
-        for key, value in os.environ.items()
-        if key in {"PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT"}
-    }
+    env = {key: value for key, value in os.environ.items() if key in {"PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "SYSTEMROOT"}}
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONPATH"] = str(pythonpath)
     subprocess.run(

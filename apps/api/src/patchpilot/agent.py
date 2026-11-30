@@ -43,6 +43,7 @@ class AgentState(TypedDict, total=False):
     patch_result: str
     edit_round: int
     max_rounds: int
+    skip_reproduce: bool
     after_target: list[dict[str, str]]
     after_full: list[dict[str, str]]
     gate: dict[str, Any]
@@ -253,7 +254,9 @@ async def edit(state: AgentState, runtime: Runtime[RunContext]) -> dict[str, Any
 
 
 async def test(state: AgentState, runtime: Runtime[RunContext]) -> dict[str, Any]:
-    target = await _tests(state, runtime, [state["repro_test_path"], "-q"])
+    repro_path = state.get("repro_test_path") or ""
+    target_args = [repro_path, "-q"] if repro_path else ["-q"]
+    target = await _tests(state, runtime, target_args)
     full = await _tests(state, runtime, ["-q"])
     return {"after_target": target, "after_full": full, "steps": state.get("steps", 0) + 1}
 
