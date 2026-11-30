@@ -15,10 +15,9 @@ from patchpilot.config import Settings
 from patchpilot.db.models import AgentRun, Approval, Issue, Patch, PullRequest, Repository, RunEvent
 from patchpilot.github.fake import FakeGitHub
 from patchpilot.llm import ScriptedLLM
-from patchpilot.local_run import load_script, materialize_local_task
+from patchpilot.local_run import load_script
 from patchpilot.mcp_adapter import open_tools
 from patchpilot.sandbox.runner import SandboxLimits, SandboxSession
-from patchpilot.workspace import snapshot
 
 
 async def execute_run(
@@ -93,13 +92,6 @@ async def execute_run(
     finally:
         session_box.close()
         await tools.aclose()
-
-
-async def prepare_fixture_workspace(settings: Settings, run_id: str) -> tuple[Path, str]:
-    destination = Path(settings.workspace_root) / run_id
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    materialize_local_task(destination)
-    return destination, snapshot(destination)
 
 
 async def _record(sessionmaker: async_sessionmaker[AsyncSession], run_id: str, output: Any, github: FakeGitHub) -> None:

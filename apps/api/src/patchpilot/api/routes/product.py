@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from patchpilot.api.executor import execute_run, prepare_fixture_workspace
+from patchpilot.api.executor import execute_run
 from patchpilot.api.store import (
     append_event,
     events_after,
@@ -25,6 +25,7 @@ from patchpilot.api.store import (
     run_summary,
 )
 from patchpilot.auth import AuthError, issue_dev_token, principal_from_token
+from patchpilot.checkout import CheckoutError, prepare_checkout
 from patchpilot.db.models import (
     AgentRun,
     Installation,
@@ -179,10 +180,11 @@ async def start_run(body: RunBody, request: Request) -> dict[str, Any]:
         visible = await list_issues(session, repository.id, principal.github_user_id, limit=100, offset=0)
         if issue.id not in {row.id for row in visible}:
             raise HTTPException(status_code=403, detail="forbidden")
-        if repository.clone_url != "fixture:local-task":
-            raise HTTPException(status_code=409, detail="repository is not connected to a local fixture")
         run_id = new_id()
-        workspace, base = await prepare_fixture_workspace(settings, run_id)
+        try:
+            workspace, base = prepare_checkout(settings, run_id, repository.clone_url or "")
+        except CheckoutError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
         run = AgentRun(
             id=run_id,
             repository_id=repository.id,
